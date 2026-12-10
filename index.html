@@ -503,40 +503,70 @@ const KEY='kim-v1';
 const FPAL=['#ff9fb8','#ffbf73','#ffe066','#9eea8c','#7fe0d6','#8fcbff','#b9a6ff','#f0a6ff','#ffa98f','#c4ec7a'];
 const fcol=x=>{if(!x.fc){const used=S.sections.map(q=>q.fc).filter(Boolean);x.fc=FPAL.find(c=>!used.includes(c))||FPAL[S.sections.indexOf(x)%FPAL.length]}return x.fc};
 const PAL=['#ff6b6b','#2fc57a','#4dabf7','#a68bff','#ffa94d','#f783ac','#22c3d6','#9aa3b2'];
-function seed(){
-  const k=n=>key(addD(T0,n)),now=Date.now(),h=3600e3;
-  return {v:1,fired:{},
-    sections:[{id:'health',name:'Здоровье',c:'#ff6b6b'},{id:'home',name:'Дом',c:'#2fc57a'},{id:'travel',name:'Путешествия',c:'#4dabf7'},{id:'perfume',name:'Парфюмерия',c:'#a68bff'},{id:'misc',name:'Разное',c:'#9aa3b2'}],
-    events:[
-      {id:uid(),t:'Помощница Галина, уборка',date:k(0),time:600,dur:180,sec:'home',rem:[],note:'',done:false},
-      {id:uid(),t:'Позвонить в клинику, записаться на приём',date:k(0),time:930,dur:15,sec:'health',rem:[10],note:'',done:false,pr:'u'},
-      {id:uid(),t:'Оплатить электричество',date:k(0),time:null,dur:0,sec:'home',rem:[],note:'',done:false},
-      {id:uid(),t:'Сантехник: котёл в подвале',date:k(1),time:660,dur:60,sec:'home',rem:[60],note:'Показать, где течёт',done:false},
-      {id:uid(),t:'Зарплата помощницам',date:k(2),time:null,dur:0,sec:'home',rem:[],note:'',done:false},
-      {id:uid(),t:'Вебинар школы парфюмерии',date:k(3),time:1140,dur:90,sec:'perfume',rem:[30],note:'',done:false},
-      {id:uid(),t:'Анализы натощак',date:k(5),time:570,dur:30,sec:'health',rem:[1440],note:'',done:false},
-      {id:uid(),t:'Посмотреть билеты в Италию',date:k(6),time:null,dur:0,sec:'travel',rem:[],note:'',done:false},
-      {id:uid(),t:'Забрать шторы из ателье',date:k(-2),time:null,dur:0,sec:'home',rem:[],note:'',done:false}],
-    thoughts:[
-      {id:uid(),at:now-2*h,sec:'home',t:'Поставить сетку на окно в мансарде до весны'},
-      {id:uid(),at:now-26*h,sec:'perfume',t:'Найти мастер-класс по ароматам во Флоренции, совместить с поездкой'},
-      {id:uid(),at:now-30*h,sec:'travel',t:'Озеро Комо в мае. Узнать, как доехать поездом из Милана'},
-      {id:uid(),at:now-50*h,sec:'health',t:'Подготовить вопросы к следующему приёму и сложить результаты в папку'},
-      {id:uid(),at:now-75*h,sec:'misc',t:'Купить новый шланг для полива и садовые перчатки'}],
-    docs:[{id:'plan1',name:'План первого этажа',sec:'home',at:now-90*h,kind:'plan',sample:true,pages:1,
-      marks:[{t:'m',c:'#e2472a',pg:0,pts:[[.0833,.06],[.4333,.06]],label:'6,20 м'},{t:'m',c:'#e2472a',pg:0,pts:[[.045,.1176],[.045,.553]],label:'5,10 м'},
-             {t:'m',c:'#2f6fd0',pg:0,pts:[[.3167,.86],[.6333,.86]],label:'3,80 м'},{t:'r',c:'#1f8a5b',pg:0,pts:[[.65,.6],[.88,.85]]},{t:'x',c:'#1f8a5b',pg:0,pts:[[.655,.9]],label:'новая плитка?'}]},
-      {id:'blank1',name:'Мебель в гостиной, набросок',sec:'home',at:now-40*h,kind:'none',pages:1,
-      marks:[{t:'r',c:'#22252b',pg:0,pts:[[.15,.1],[.55,.2]]},{t:'x',c:'#22252b',pg:0,pts:[[.2,.16]],label:'диван 2,2 м'},{t:'m',c:'#e2472a',pg:0,pts:[[.15,.07],[.55,.07]],label:'2,20 м'}]}],
-    scans:[]};
+function emptyState(){
+ return {v:1,v2:1,v3:1,fired:{},sections:[{id:'misc',name:'Разное',c:'#9aa3b2'}],events:[],thoughts:[],docs:[],scans:[]};
 }
-let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||S.v!==1)S=seed();
-if(!S.v2){S.v2=1;const M=[[/клинику/,'u'],[/электричество/,'i'],[/котёл/,'i'],[/билеты в Италию/,'n'],[/Зарплата/,'i']];S.events.forEach(e=>{const m=M.find(x=>x[0].test(e.t));if(m&&!e.pr)e.pr=m[1]});
-  if(!S.events.some(e=>/старые фотографии/.test(e.t)))S.events.push({id:uid(),t:'Разобрать старые фотографии',date:key(T0),time:null,dur:0,sec:'misc',rem:[],note:'',done:false,pr:'n'})}
-if(!S.v3){S.v3=1;const OLD={'#e2472a':'#ff6b6b','#2f8f6b':'#2fc57a','#2f8fd0':'#4dabf7','#8e6fd8':'#a68bff','#c98a1a':'#ffa94d','#d0558f':'#f783ac','#3a9aa0':'#22c3d6','#8a8f9c':'#9aa3b2'};S.sections.forEach(x=>{if(OLD[x.c])x.c=OLD[x.c]})}
+let initialStoredState=null,S=null;
+try{initialStoredState=localStorage.getItem(KEY);S=JSON.parse(initialStoredState)}catch(e){}
+const newState=!S||S.v!==1;
+if(newState)S=emptyState();
+/* Fingerprints recognize only untouched records from earlier releases.
+   They cannot create examples. Any edit, extra record, folder or file is preserved. */
+const EMPTY_START_KEY='zhizn-empty-start-v1';
+const UNTOUCHED_STATE_HASHES=["0cd6af0a571b9ec6dd4843a15e3d051e77ff5567eaf7e3ab3867754ae551bebd","731ce6087ba5c429fe0c10a29b4f5c95d176438b9c735746e29afd4e64858a84"];
+function canonicalJSON(value){
+ if(Array.isArray(value))return '['+value.map(canonicalJSON).join(',')+']';
+ if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+canonicalJSON(value[k])).join(',')+'}';
+ return JSON.stringify(value);
+}
+function legacyStateContent(state){
+ const allowed=['v','v2','v3','fired','sections','events','thoughts','docs','scans'];
+ if(!state||Object.keys(state).some(k=>!allowed.includes(k)))return null;
+ if(!['events','thoughts','docs','scans','sections'].every(k=>Array.isArray(state[k])))return null;
+ if(state.events.length<1||state.thoughts.length<1||!state.fired||typeof state.fired!=='object')return null;
+ const ids=[...state.events,...state.thoughts,...state.docs].map(x=>x.id);
+ if(ids.some(id=>typeof id!=='string'||!id)||new Set(ids).size!==ids.length)return null;
+ const reminderKeys=new Set(state.events.flatMap(e=>(e.rem||[]).map(m=>e.id+':'+m)));
+ if(Object.entries(state.fired).some(([k,v])=>!reminderKeys.has(k)||v!==1))return null;
+ const ordinal=date=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('date');const [y,m,d]=date.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1,d));if(dt.toISOString().slice(0,10)!==date)throw Error('date');return dt.getTime()/864e5};
+ try{
+  const firstDay=ordinal(state.events[0].date),firstTime=state.thoughts[0].at;
+  if(!Number.isFinite(firstTime)||key(new Date(firstTime+2*3600000))!==state.events[0].date)return null;
+  const normalized=JSON.parse(JSON.stringify(state));
+  delete normalized.fired;delete normalized.v2;delete normalized.v3;
+  normalized.events.forEach(e=>{e.id='*';e.date=ordinal(e.date)-firstDay});
+  normalized.thoughts.forEach(t=>{t.id='*';t.at=(t.at-firstTime)/3600000});
+  normalized.docs.forEach(d=>{d.at=(d.at-firstTime)/3600000;delete d.thumb});
+  normalized.sections.forEach((section,i)=>{if(section.fc===FPAL[i])delete section.fc});
+  return canonicalJSON(normalized);
+ }catch(e){return null}
+}
+async function migrateEmptyStart(){
+ if(localStorage.getItem(EMPTY_START_KEY)==='1')return false;
+ if(!initialStoredState){localStorage.setItem(EMPTY_START_KEY,'1');return false}
+ const content=legacyStateContent(S);
+ if(content){
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content));
+  const hash=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+  if(UNTOUCHED_STATE_HASHES.includes(hash)){
+   // Earlier examples never stored blobs. Orphaned user files also prevent cleanup.
+   const db=await idb();
+   const count=await new Promise((resolve,reject)=>{const request=db.transaction('f').objectStore('f').count();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
+   if(count===0&&localStorage.getItem(KEY)===initialStoredState){
+    const cleared=emptyState();
+    // Persist successfully before changing the in-memory state or migration marker.
+    localStorage.setItem(KEY,JSON.stringify(cleared));S=cleared;
+    localStorage.setItem(EMPTY_START_KEY,'1');return true;
+   }
+  }
+ }
+ // Never retry a declined cleanup after the user later deletes their own records.
+ if(localStorage.getItem(KEY)===initialStoredState)localStorage.setItem(EMPTY_START_KEY,'1');
+ return false;
+}
+
+function upgradeSectionColors(){if(!S.v3){S.v3=1;const OLD={'#e2472a':'#ff6b6b','#2f8f6b':'#2fc57a','#2f8fd0':'#4dabf7','#8e6fd8':'#a68bff','#c98a1a':'#ffa94d','#d0558f':'#f783ac','#3a9aa0':'#22c3d6','#8a8f9c':'#9aa3b2'};S.sections.forEach(x=>{if(OLD[x.c])x.c=OLD[x.c]})}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Не хватает места для сохранения')}}
-save();
 const secOf=id=>S.sections.find(s=>s.id===id)||S.sections.find(s=>s.id==='misc')||{id:'misc',name:'Разное',c:'#8a8f9c'};
 const tag=id=>{const s=secOf(id);return `<span class="tag" style="--c:${s.c}">${esc(s.name)}</span>`};
 const secOpts=sel=>S.sections.map(s=>`<option value="${s.id}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
@@ -796,7 +826,8 @@ function pdfjs(){return pdfjsP||(pdfjsP=(async()=>{const B='./vendor/pdf/';await
 async function loadPdf(blob){const L=await pdfjs();return L.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise}
 async function pdfPage(pdf,pg,width){const page=await pdf.getPage(pg+1),vp0=page.getViewport({scale:1}),vp=page.getViewport({scale:width/vp0.width});const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await page.render({canvasContext:x,viewport:vp}).promise;return c}
 
-function drawPlan(c,W,H){
+/* Render existing, possibly annotated plans saved by earlier versions. */
+function renderSavedPlan(c,W,H){
   c.fillStyle='#fff';c.fillRect(0,0,W,H);c.strokeStyle='#eef1f5';c.lineWidth=1;
   for(let x=0;x<=W;x+=25){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke()}for(let y=0;y<=H;y+=25){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke()}
   const L=(a,b,d,e)=>{c.beginPath();c.moveTo(a,b);c.lineTo(d,e);c.stroke()};
@@ -807,10 +838,9 @@ function drawPlan(c,W,H){
   c.strokeStyle='#5aa9e6';c.lineWidth=3;[[220,100,400,100],[700,100,950,100],[100,250,100,380],[1100,590,1100,700]].forEach(([a,b,d,e])=>{const dx=a===d?6:0,dy=b===e?6:0;L(a-dx,b-dy,d-dx,e-dy);L(a+dx,b+dy,d+dx,e+dy)});
   c.fillStyle='#4b5563';c.textAlign='center';c.textBaseline='middle';
   [['Гостиная',310,285,'31 м²'],['Кухня-столовая',810,285,'34 м²'],['Спальня',240,610,'15 м²'],['Прихожая',570,610,'10 м²'],['Ванная',930,610,'9 м²']].forEach(([t,x,y,a])=>{c.font='600 28px sans-serif';c.fillText(t,x,y);c.font='22px sans-serif';c.fillStyle='#9aa3ad';c.fillText(a,x,y+32);c.fillStyle='#4b5563'});
-  c.textAlign='left';c.font='20px sans-serif';c.fillStyle='#9aa3ad';c.fillText('Пример плана, нарисованный для демонстрации',100,800);
 }
 async function baseCanvas(doc,pg){
-  if(doc.kind==='plan'){const c=document.createElement('canvas');c.width=1200;c.height=850;drawPlan(c.getContext('2d'),1200,850);return c}
+  if(doc.kind==='plan'){const c=document.createElement('canvas');c.width=1200;c.height=850;renderSavedPlan(c.getContext('2d'),1200,850);return c}
   if(doc.kind==='none'){const c=document.createElement('canvas');c.width=1200;c.height=1600;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1200,1600);x.strokeStyle='#e8ecf2';x.lineWidth=1;for(let i=0;i<=1200;i+=40){x.beginPath();x.moveTo(i,0);x.lineTo(i,1600);x.stroke()}for(let i=0;i<=1600;i+=40){x.beginPath();x.moveTo(0,i);x.lineTo(1200,i);x.stroke()}return c}
   const blob=await fget('doc:'+doc.id);
   if(!blob){const c=document.createElement('canvas');c.width=1000;c.height=700;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,1000,700);x.fillStyle='#6b7280';x.font='32px sans-serif';x.textAlign='center';x.fillText('Файл не найден на этом устройстве',500,350);return c}
@@ -1157,9 +1187,18 @@ function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecogni
       r.onend=()=>h.s({state:'idle'});r.start()}catch(err){no(err)}})},
     stop(){try{r&&r.stop()}catch(e){}return Promise.resolve()}}}
 {const w=webDict();if(w)hookDict(w)}
-S.scans.forEach(sc=>{if(sc.status==='busy'){sc.status='err';sc.err='Распознавание прервано. Нажмите «Ещё раз».'}});
-syncHdr();render();animIn();
-setInterval(checkReminders,20000);setTimeout(checkReminders,2500);
+async function initialize(){
+ let cleared=false;
+ try{cleared=await migrateEmptyStart()}catch(e){/* If storage cannot be checked, preserve existing records. */}
+ // Another tab may have saved user data while the fingerprint/IndexedDB check ran.
+ try{const latest=localStorage.getItem(KEY);if(!cleared&&latest!==initialStoredState){const current=JSON.parse(latest);if(current&&current.v===1)S=current}}catch(e){}
+ if(cleared||(newState&&!initialStoredState)){tab='cal';try{localStorage.setItem('kim-tab',tab)}catch(e){}}
+ upgradeSectionColors();
+ S.scans.forEach(sc=>{if(sc.status==='busy'){sc.status='err';sc.err='Распознавание прервано. Нажмите «Ещё раз».'}});
+ save();syncHdr();render();animIn();
+ setInterval(checkReminders,20000);setTimeout(checkReminders,2500);
+}
+initialize();
 </script>
 <script src="./pwa.js"></script>
 </body>
