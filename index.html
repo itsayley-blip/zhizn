@@ -593,27 +593,84 @@ const GUESS=[['health',/врач|клиник|анализ|стоматолог|
  ['travel',/билет|поездк|путешеств|отпуск|самол[её]т|отел|виз[ау]|поезд|итали|франци|аэропорт/i],
  ['perfume',/парфюм|аромат|духи|ноты/i]];
 function guessSec(t){for(const [id,re] of GUESS)if(re.test(t)&&S.sections.some(s=>s.id===id))return id;return 'misc'}
+const SPOKEN_UNITS={ноль:0,нуль:0,один:1,одна:1,одно:1,два:2,две:2,три:3,четыре:4,пять:5,шесть:6,семь:7,восемь:8,девять:9,десять:10,одиннадцать:11,двенадцать:12,тринадцать:13,четырнадцать:14,пятнадцать:15,шестнадцать:16,семнадцать:17,восемнадцать:18,девятнадцать:19,двадцать:20,тридцать:30,сорок:40,пятьдесят:50};
+const SPOKEN_ORDINALS={первого:1,второго:2,третьего:3,четвертого:4,пятого:5,шестого:6,седьмого:7,восьмого:8,девятого:9,десятого:10,одиннадцатого:11,двенадцатого:12};
+const NUMBER_WORDS=Object.keys(SPOKEN_UNITS).sort((a,b)=>b.length-a.length).join('|');
+const SMALL_WORDS=Object.keys(SPOKEN_UNITS).filter(k=>SPOKEN_UNITS[k]>0&&SPOKEN_UNITS[k]<10).join('|');
+const NUMBER_PART='(?:\\d{1,2}|(?:двадцать|тридцать|сорок|пятьдесят)(?:[\\s-]+(?:'+SMALL_WORDS+'))?|'+NUMBER_WORDS+')';
+const MINUTE_PART='(?:(?:ноль|нуль)\\s+(?:'+SMALL_WORDS+'|[0-9])|'+NUMBER_PART+')';
+function spokenNumber(text){if(/^\d+$/.test(text))return +text;return text.split(/[\s-]+/).reduce((sum,word)=>sum+(SPOKEN_UNITS[word]??NaN),0)}
+function calendarDate(day,month,year){
+ if(day<1||day>31||month<1||month>12)return null;
+ for(let y=year??T0.getFullYear();y<=(year??T0.getFullYear()+8);y++){
+  const date=new Date(y,month-1,day);
+  if(date.getFullYear()===y&&date.getMonth()===month-1&&date.getDate()===day&&(year!=null||date>=T0))return date;
+ }
+ return null;
+}
 function localParse(txt){
-  let w=' '+txt.toLowerCase()+' ',o=' '+txt+' ',date=null,time=null,dur=null,pr='';
-  const cut=(re,fn)=>{const m=re.exec(w);if(!m||fn(m)===false)return;const a=m.index,b=a+m[0].length,bl=' '.repeat(b-a);w=w.slice(0,a)+bl+w.slice(b);o=o.slice(0,a)+bl+o.slice(b)};
-  cut(/[\s,]+(?:очень\s+|супер\s*)?(?:срочно|немедленно|прямо сейчас)(?=[\s,.!])/,()=>{pr='u'});
-  if(!pr)cut(/[\s,]+(?:не срочно|когда-нибудь|когда будет время|не к спеху|не горит)(?=[\s,.!])/,()=>{pr='n'});
-  if(!pr)cut(/[\s,]+(?:очень\s+)?(?:важно|обязательно)(?=[\s,.!])/,()=>{pr='i'});
-  cut(/\sна\s+(\d+(?:[.,]5)?|полчаса|час)\s*(час[а-я]*|ч|мин[а-я]*)?(?=[\s,.])/,m=>{if(m[1]==='полчаса'){dur=30;return}if(m[1]==='час'){dur=60;return}if(!m[2])return false;const n=parseFloat(m[1].replace(',','.'));dur=/^м/.test(m[2])?Math.round(n):Math.round(n*60)});
-  cut(/\s(?:в|к|с)\s+(\d{1,2})[:.](\d{2})(?=[\s,.])/,m=>{if(m[1]>23)return false;time=m[1]*60+ +m[2]});
-  cut(/\s(\d{1,2}):(\d{2})(?=[\s,.])/,m=>{if(m[1]>23)return false;time=m[1]*60+ +m[2]});
-  cut(/\s(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?=[\s,])/,m=>{const dd=+m[1],mm=+m[2];if(mm<1||mm>12||dd<1||dd>31)return false;let y=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):T0.getFullYear();let d=new Date(y,mm-1,dd);if(!m[3]&&d<T0)d.setFullYear(y+1);date=d});
-  cut(/\sпослезавтра(?=[\s,.])/,()=>{date=addD(T0,2)});
-  cut(/\sзавтра(?=[\s,.])/,()=>{date=addD(T0,1)});
-  cut(/\sсегодня(?=[\s,.])/,()=>{date=T0});
-  cut(/\s(\d{1,2})\s+(январ|феврал|март|апрел|ма[йя]|июн|июл|август|сентябр|октябр|ноябр|декабр)[а-я]*(?=[\s,.])/,m=>{const L=['январ','феврал','март','апрел','ма','июн','июл','август','сентябр','октябр','ноябр','декабр'];const mi=L.findIndex(x=>m[2].startsWith(x));let d=new Date(T0.getFullYear(),mi,+m[1]);if(d<T0)d.setFullYear(d.getFullYear()+1);date=d});
-  cut(/\s(?:в|во)?\s*(понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресень[ея])(?=[\s,.])/,m=>{const i=['пон','вто','сре','чет','пят','суб','вос'].indexOf(m[1].slice(0,3));date=addD(T0,(i-wdi(T0)+7)%7||7)});
-  cut(/\s(?:в|к|с)\s+(\d{1,2})(?:\s*(?:час[а-я]*|ч))?(?:\s+(утра|дня|вечера))?(?=[\s,.])/,m=>{let h=+m[1];if(h>23)return false;if((m[2]==='дня'||m[2]==='вечера')&&h<12)h+=12;else if(!m[2]&&h>=1&&h<=7)h+=12;time=h*60});
-  if(time==null){cut(/\sутром(?=[\s,.])/,()=>{time=540});cut(/\s(?:днём|днем)(?=[\s,.])/,()=>{time=780});cut(/\sвечером(?=[\s,.])/,()=>{time=1140})}
-  let t=o.replace(/\s+/g,' ').replace(/(\s(в|во|на|к|с))+\s*$/i,'').replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g,'').trim();t=t.replace(/^(у меня( будет| есть)?|мне надо|мне нужно|надо|нужно|запиши(те)?|напомни(те)?)\s+/i,'').trim();
-  if(!t)t=txt.trim();t=t.charAt(0).toUpperCase()+t.slice(1);
-  const idea=/^\s*(хочу|мечта|мечтаю|идея|мысль|было бы здорово|когда-нибудь|не забыть подумать)/i.test(txt)&&!date&&time==null;
-  return {kind:idea?'thought':time!=null?'event':'task',t,date:key(date||T0),time,dur:dur||(time!=null?60:0),sec:guessSec(txt),pr};
+ const original=String(txt||'').normalize('NFKC').replace(/\s+/g,' ').trim();
+ let visible=' '+original+' ',working=visible.toLowerCase().replace(/ё/g,'е'),date=null,time=null,dur=0,period='',urgent=false,important=false,someday=false;
+ // Mask matching spans, retaining original indices/case for the title. Cyrillic-safe boundaries.
+ const take=(pattern,apply)=>{
+  const re=new RegExp('(^|[^а-яa-z0-9])(?:'+pattern+')(?![а-яa-z0-9])','g');
+  for(const match of working.matchAll(re)){
+   if(apply(match.groups||{},match)===false)continue;
+   const start=match.index+match[1].length,end=match.index+match[0].length,blank=' '.repeat(end-start);
+   working=working.slice(0,start)+blank+working.slice(end);visible=visible.slice(0,start)+blank+visible.slice(end);
+  }
+ };
+ take('(?:не срочно|когда-нибудь|когда нибудь|когда будет время|не к спеху|не горит)',()=>{someday=true});
+ take('(?:(?:очень|супер)\\s*)?(?:срочно|немедленно|прямо сейчас)',()=>{urgent=true});
+ take('(?:очень\\s+)?(?:важно|обязательно)',()=>{important=true});
+ take('на\\s+(?<duration>полчаса|полтора|час|'+NUMBER_PART+')(?:\\s*(?<unit>час(?:а|ов)?|ч|минут(?:у|ы)?|мин))?',g=>{
+  if(g.duration==='полчаса'){dur=30;return}if(g.duration==='час'){dur=60;return}if(!g.unit)return false;
+  const n=g.duration==='полтора'?1.5:spokenNumber(g.duration);if(!Number.isFinite(n)||n<=0)return false;dur=Math.round(n*(g.unit.startsWith('м')?1:60));
+ });
+ const monthRoots=['январ','феврал','март','апрел','ма','июн','июл','август','сентябр','октябр','ноябр','декабр'];
+ take('(?:(?:в|на)\\s+)?(?<day>\\d{1,2})(?:-?(?:го|е))?\\s+(?<month>январ[ья]|феврал[ья]|март[а]?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|август[а]?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья])(?:\\s+(?<year>20\\d{2})(?:\\s+года?)?)?',g=>{
+  const value=calendarDate(+g.day,monthRoots.findIndex(root=>g.month.startsWith(root))+1,g.year?+g.year:undefined);if(!value)return false;date=value;
+ });
+ take('(?:(?:в|на)\\s+)?(?<day>\\d{1,2})\\.(?<month>\\d{1,2})(?:\\.(?<year>\\d{4}|\\d{2}))?',g=>{
+  const value=calendarDate(+g.day,+g.month,g.year?(+g.year<100?2000+ +g.year:+g.year):undefined);if(!value)return false;date=value;
+ });
+ take('(?:(?:на|в)\\s+)?(?<relative>послезавтра|завтра|сегодня)',g=>{if(!date)date=addD(T0,{сегодня:0,завтра:1,послезавтра:2}[g.relative])});
+ take('(?:(?:в|во|на)\\s+)?(?:следующ(?:ий|ую|ее)\\s+)?(?<weekday>понедельник|вторник|сред[уа]|четверг|пятниц[уа]|суббот[уа]|воскресень[ея])',g=>{
+  if(!date){const i=['пон','вто','сре','чет','пят','суб','вос'].indexOf(g.weekday.slice(0,3));date=addD(T0,(i-wdi(T0)+7)%7||7)}
+ });
+ const ordinals=Object.keys(SPOKEN_ORDINALS).sort((a,b)=>b.length-a.length).join('|');
+ take('(?<period>утра|утром|дня|днем|вечера|вечером|ночи|ночью)',(g,match)=>{
+  if(/^(утра|дня|вечера|ночи)$/.test(g.period)){
+   const prefix=working.slice(0,match.index+match[1].length);
+   if(!new RegExp('(?:'+NUMBER_PART+'|'+ordinals+'|час(?:а|ов)?|минут(?:а|ы)?)\\s*$').test(prefix))return false;
+  }
+  period=g.period;
+ });
+ const hourOf=(n,raw='')=>{
+  if(/вечер|дн/.test(period)){if(n>=1&&n<12)n+=12}
+  else if(/ноч/.test(period)){if(n===12)n=0;else if(n>=8&&n<12)n+=12}
+  else if(/утр/.test(period)){if(n===12)n=0}
+  else if(n>=1&&n<=7&&!/^0\d/.test(raw))n+=12;
+  return n;
+ };
+ take('(?:в\\s+)?(?:половине\\s+|пол(?:овина\\s+|\\s*))(?<ordinal>'+ordinals+')',g=>{
+  const next=SPOKEN_ORDINALS[g.ordinal],hour=(next+11)%12||12;time=hourOf(hour)*60+30;
+ });
+ const setTime=g=>{
+  const hour=spokenNumber(g.hour),minute=g.minute==null?0:spokenNumber(g.minute);
+  if(hour>23||minute>59||!Number.isFinite(hour)||!Number.isFinite(minute))return false;
+  if(time==null)time=hourOf(hour,g.hour)*60+minute;
+ };
+ take('(?:(?:в|к|с)\\s*)?(?<hour>\\d{1,2})\\s*[:.]\\s*(?<minute>\\d{2})(?:\\s*час(?:а|ов)?)?',setTime);
+ take('(?:в|к|с)\\s*(?<hour>'+NUMBER_PART+')(?:\\s*(?:час(?:а|ов)?|ч))?(?:\\s+(?<minute>'+MINUTE_PART+')(?:\\s*минут(?:у|ы)?)?)?(?!\\s*[:.]\\s*\\d)',setTime);
+ take('(?<hour>'+NUMBER_PART+')\\s+час(?:а|ов)?(?:\\s+(?<minute>'+MINUTE_PART+')(?:\\s*минут(?:у|ы)?)?)?(?!\\s*[:.]\\s*\\d)',setTime);
+ if(time==null&&period)time=/утр/.test(period)?540:/вечер/.test(period)?1140:/ноч/.test(period)?0:780;
+ let title=visible.replace(/\s+/g,' ').replace(/^[\s,.;:!?–—-]+|[\s,.;:!?–—-]+$/g,'').trim();
+ title=title.replace(/^(?:у меня(?: будет| есть)?|мне надо|мне нужно|надо|нужно|запиши(?:те)?|напомни(?:те)?)\s+/i,'').replace(/(?:\s+(?:в|во|на|к|с|и|но))+\s*$/i,'').trim();
+ if(!title)title=date||time!=null?'Событие':original;
+ title=title.charAt(0).toUpperCase()+title.slice(1);
+ const idea=/^(?:хочу|мечта|мечтаю|идея|мысль|было бы здорово|когда-нибудь|не забыть подумать)(?![а-я])/i.test(original)&&!date&&time==null;
+ return {kind:date||time!=null?'event':idea?'thought':'task',t:title,date:key(date||T0),time,dur:dur||(time!=null?60:0),sec:guessSec(original),pr:urgent?'u':important?'i':someday?'n':''};
 }
 async function smartParse(txt){return localParse(txt)}
 
@@ -700,13 +757,13 @@ function preview(box,d,after){
   <div class="seg">${kinds.map(([k,l])=>`<button data-k="${k}" aria-pressed="${d.kind===k}">${l}</button>`).join('')}</div>
   <input class="in1" data-f="t" value="${esc(d.t)}">
   ${d.kind!=='thought'?`<div class="prs"><button data-p="" aria-pressed="${!d.pr}">Обычное</button>${Object.entries(PR).map(([k,v])=>`<button data-p="${k}" aria-pressed="${d.pr===k}" style="--c:${v.c}"><i></i>${v.s}</button>`).join('')}</div>`:''}
-  ${d.kind!=='thought'?`<div class="row"><input class="in1" type="date" data-f="date" value="${d.date}">${d.kind==='event'?`<input class="in1" type="time" data-f="time" value="${d.time!=null?fT(d.time):'10:00'}"><select class="sel" data-f="dur">${[15,30,45,60,90,120,180,240].map(m=>`<option value="${m}"${m===(d.dur||60)?' selected':''}>${durS(m)}</option>`).join('')}</select>`:''}</div>`:''}
+  ${d.kind!=='thought'?`<div class="row"><input class="in1" type="date" data-f="date" value="${d.date}">${d.kind==='event'?`<input class="in1" type="time" data-f="time" value="${d.time!=null?fT(d.time):''}"><select class="sel" data-f="dur">${[15,30,45,60,90,120,180,240].map(m=>`<option value="${m}"${m===(d.dur||60)?' selected':''}>${durS(m)}</option>`).join('')}</select>`:''}</div>`:''}
   <div class="row"><select class="sel" data-f="sec">${secOpts(d.sec)}</select>${d.kind==='event'?`<select class="sel" data-f="rem"><option value="">без напоминания</option>${REMS.map(([m,l])=>`<option value="${m}"${(d.rem||[60])[0]===m?' selected':''}>напомнить ${l}</option>`).join('')}</select>`:''}</div>
   <div class="row"><button class="btn" data-ok>Сохранить</button>${d.kind!=='thought'?'<button class="btn2" data-more>Подробнее…</button>':''}</div></div>`;
   const read=()=>{box.querySelectorAll('[data-f]').forEach(el=>{const f=el.dataset.f,v=el.value;if(f==='time')d.time=pT(v);else if(f==='dur')d.dur=+v;else if(f==='rem')d.rem=v?[+v]:[];else d[f]=v})};
   if(!d.rem)d.rem=[60];
   box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{read();d.pr=b.dataset.p;preview(box,d,after)});
-  box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{read();d.kind=b.dataset.k;if(d.kind==='event'&&d.time==null)d.time=600;preview(box,d,after)});
+  box.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{read();d.kind=b.dataset.k;preview(box,d,after)});
   box.querySelector('[data-x]').onclick=()=>{box.innerHTML=''};
   const more=box.querySelector('[data-more]');if(more)more.onclick=()=>{read();box.innerHTML='';evSheet(null,d)};
   box.querySelector('[data-ok]').onclick=()=>{read();if(!String(d.t).trim()){toast('Напишите название');return}commit(d);box.innerHTML='';if(after)after()};
@@ -1050,11 +1107,12 @@ function secSheet(){
 /* sheets, voice */
 function sheet(html,close='Закрыть'){const s=document.createElement('div');s.className='sheet';s.innerHTML=`<div>${html}${close?`<div class="bar"><button class="btn2" data-close>${close}</button></div>`:''}</div>`;s.addEventListener('click',e=>{if(e.target===s||e.target.closest('[data-close]')){stopDict();s.remove()}});HOST().append(s);return s}
 function closeSheets(){document.querySelectorAll('.sheet').forEach(s=>s.remove())}
-function stopDict(){if(listening&&dict)dict.stop().catch(()=>{})}
+function stopDict(){return dict?dict.stop().catch(()=>{}):Promise.resolve()}
 function syncMics(){document.querySelectorAll('.mic[data-t]').forEach(m=>m.classList.toggle('on',listening&&m.dataset.t===listenTo));const hm=$('#hmic');if(hm)hm.classList.toggle('on',listening&&listenTo==='cap')}
-function startListen(target){
-  listenTo=target;const el=document.getElementById(target);base=el&&el.value?el.value.trim()+' ':'';
-  dict.start().catch(err=>{listening=false;syncMics();el&&el.focus();toast('Нажмите микрофон на клавиатуре телефона')});
+async function startListen(target){
+ const request=++listenRequest;cancelVoiceParse();await stopDict();cancelVoiceParse();if(request!==listenRequest)return;
+ listenTo=target;dictReceivedText=false;const el=document.getElementById(target);base=el&&el.value?el.value.trim()+' ':'';
+ try{await dict.start()}catch(err){listening=false;syncMics();el&&el.focus();toast('Нажмите микрофон на клавиатуре телефона')}
 }
 function capture(){
   stopDict();
@@ -1062,7 +1120,7 @@ function capture(){
   <div class="row" style="margin-top:8px"><select class="sel" id="capsec">${secOpts('misc')}</select><span class="grow"></span><button class="btn2" id="cap-th">Сохранить как мысль</button><button class="btn" id="cap-cal">В календарь</button></div><div id="cappv"></div>`,'Закрыть');
   const ta=s.querySelector('#cap');
   s.querySelector('#cap-th').onclick=()=>{const t=ta.value.trim();if(!t){ta.focus();return}stopDict();S.thoughts.unshift({id:uid(),at:Date.now(),sec:s.querySelector('#capsec').value,t});save();s.remove();render();toast('Сохранено в «Мысли»')};
-  s.querySelector('#cap-cal').onclick=async e=>{const t=ta.value.trim();if(!t){ta.focus();return}stopDict();e.target.textContent='Разбираю…';const d=await smartParse(t);e.target.textContent='В календарь';if(d.kind==='thought')d.kind='task';preview(s.querySelector('#cappv'),d,()=>s.remove())};
+  s.querySelector('#cap-cal').onclick=async e=>{e.target.textContent='Разбираю…';await stopDict();const t=ta.value.trim();if(!t){ta.focus();e.target.textContent='В календарь';return}const d=await smartParse(t);e.target.textContent='В календарь';if(d.kind==='thought')d.kind='task';preview(s.querySelector('#cappv'),d,()=>s.remove())};
   if(dict)startListen('cap');else setTimeout(()=>ta.focus(),50);
 }
 function help(){
@@ -1123,7 +1181,11 @@ document.addEventListener('click',async ev=>{
   if(a==='capture'){capture();return}
   if(a==='help'){help();return}
   if(a==='secs'){secSheet();return}
-  if(a==='qadd'){const el=$('#qadd'),t=el.value.trim();if(!t){el.focus();return}stopDict();b.disabled=true;b.textContent='Разбираю…';const d=await smartParse(t);b.disabled=false;b.textContent='Добавить';preview($('#qpv'),d);return}
+  if(a==='qadd'){
+   const el=$('#qadd');b.disabled=true;b.textContent='Разбираю…';cancelVoiceParse();
+   try{await stopDict();cancelVoiceParse();const text=el.value.trim();if(!text){el.focus();return}const d=await smartParse(text);preview($('#qpv'),d)}
+   finally{b.disabled=false;b.textContent='Добавить'}return;
+  }
   if(a==='evnew'){evSheet(null,{date:b.dataset.k||selDay});return}
   if(a==='ev'){evSheet(id);return}
   if(a==='evdel'){if(!arm(b,'Точно удалить?'))return;S.events=S.events.filter(e=>e.id!==id);save();closeSheets();render();toast('Удалено');return}
@@ -1171,21 +1233,63 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='qa
 addEventListener('resize',()=>{if(E)sizeCv()});
 
 /* ---------- init ---------- */
-function hookDict(d){dict=d;
-    d.onPartial(({text})=>{const el=document.getElementById(listenTo);if(el)el.value=base+text});
-    d.onFinal(({text})=>{base+=text+' ';const el=document.getElementById(listenTo);if(el)el.value=base});
-    d.onState(({state})=>{const was=listening;listening=state==='listening';syncMics();
-      if(was&&!listening&&listenTo==='qadd'){const q=$('#qadd'),b=document.querySelector('button[data-a=qadd]');if(q&&q.value.trim()&&b&&!b.disabled)setTimeout(()=>b.click(),150)}})}
-/* запасной вариант: распознавание речи браузера */
-function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
-  const h={p:()=>{},f:()=>{},s:()=>{}};let r=null;
-  return{onPartial:f=>h.p=f,onFinal:f=>h.f=f,onState:f=>h.s=f,
-    start(){return new Promise((ok,no)=>{try{r=new SR();r.lang='ru-RU';r.interimResults=true;r.continuous=false;
-      r.onstart=()=>{h.s({state:'listening'});ok()};
-      r.onresult=e=>{let fin='',part='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;e.results[i].isFinal?fin+=t:part+=t}if(fin)h.f({text:fin.trim()});else if(part)h.p({text:part})};
-      r.onerror=e=>{h.s({state:'idle'});const el=document.getElementById(listenTo);if(el)el.focus();toast('Нажмите микрофон на клавиатуре телефона');no({code:e.error==='not-allowed'?'not_granted':e.error})};
-      r.onend=()=>h.s({state:'idle'});r.start()}catch(err){no(err)}})},
-    stop(){try{r&&r.stop()}catch(e){}return Promise.resolve()}}}
+let voiceParseTimer=null,dictReceivedText=false,listenRequest=0;
+function cancelVoiceParse(){clearTimeout(voiceParseTimer);voiceParseTimer=null}
+function queueVoiceParse(){
+ cancelVoiceParse();
+ if(listenTo!=='qadd'||!dictReceivedText)return;
+ voiceParseTimer=setTimeout(()=>{
+  const field=$('#qadd'),button=document.querySelector('button[data-a="qadd"]');
+  if(field?.value.trim()&&button&&!button.disabled)button.click();
+ },450);
+}
+function hookDict(d){
+ dict=d;
+ const put=text=>{if(text.trim())dictReceivedText=true;const field=document.getElementById(listenTo);if(field)field.value=base+text};
+ d.onPartial(({text})=>{put(text);cancelVoiceParse()});
+ // Each result is the full session transcript, including corrections to earlier finals.
+ d.onFinal(({text})=>{put(text);queueVoiceParse()});
+ d.onState(({state})=>{listening=state==='listening';syncMics();if(!listening)queueVoiceParse()});
+}
+function webDict(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
+ const handlers={p:()=>{},f:()=>{},s:()=>{}};
+ let recognition=null,active=false,stopPromise=null,resolveStop=null,settleTimer=null,hardStopTimer=null;
+ const settle=()=>{clearTimeout(settleTimer);if(resolveStop)settleTimer=setTimeout(()=>{clearTimeout(hardStopTimer);const resolve=resolveStop;resolveStop=null;stopPromise=null;resolve()},250)};
+ return {
+  onPartial:fn=>handlers.p=fn,onFinal:fn=>handlers.f=fn,onState:fn=>handlers.s=fn,
+  start(){return new Promise((resolve,reject)=>{
+   try{
+    const current=new SR();recognition=current;active=true;let ended=false;
+    current.lang='ru-RU';current.interimResults=true;current.continuous=false;
+    current.onstart=()=>{if(recognition!==current)return;handlers.s({state:'listening'});resolve()};
+    current.onresult=event=>{
+     if(recognition!==current)return;
+     let text='',hasInterim=false;
+     // Read all results, not only resultIndex: Safari can revise or repeat a final result.
+     for(let i=0;i<event.results.length;i++){const result=event.results[i];text+=(result[0]?.transcript||'').trim()+' ';hasInterim=hasInterim||!result.isFinal}
+     text=text.trim();if(!ended)handlers.s({state:'listening'});
+     if(text)(hasInterim?handlers.p:handlers.f)({text});
+     resolve();if(ended)settle();
+    };
+    current.onerror=event=>{
+     if(recognition!==current)return;active=false;ended=true;handlers.s({state:'idle'});settle();
+     const field=document.getElementById(listenTo);if(field)field.focus();toast('Нажмите микрофон на клавиатуре телефона');
+     reject({code:event.error==='not-allowed'?'not_granted':event.error});
+    };
+    current.onend=()=>{if(recognition!==current)return;active=false;ended=true;handlers.s({state:'idle'});settle();resolve()};
+    current.start();
+   }catch(error){active=false;reject(error)}
+  })},
+  stop(){
+   if(!recognition)return Promise.resolve();if(stopPromise)return stopPromise;
+   stopPromise=new Promise(resolve=>{resolveStop=resolve});
+   hardStopTimer=setTimeout(()=>{active=false;handlers.s({state:'idle'});settle()},1500);
+   if(active){try{recognition.stop()}catch(e){active=false;settle()}}else settle();
+   return stopPromise;
+  }
+ };
+}
 {const w=webDict();if(w)hookDict(w)}
 async function initialize(){
  let cleared=false;
